@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <title>Gerador de Orçamento - ELSOL</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.28/jspdf.plugin.autotable.min.js"></script>
+  <style>
+    body { font-family: Arial, sans-serif; padding: 20px; }
+    input, button, textarea { margin: 5px; padding: 8px; width: auto; }
+    table { width: 100%; border-collapse: collapse; margin-top: 15px; }
+    th, td { border: 1px solid #aaa; padding: 8px; text-align: left; }
+    th { background-color: #f0f0f0; }
+    .right { text-align: right; }
+    textarea { width: 100%; height: 80px; }
+  </style>
+</head>
+<body>
+  <h2>Gerador de Orçamento - ELSOL</h2>
+
+  <label>Cliente: <input type="text" id="cliente"></label>
+  <label>Cidade: <input type="text" id="cidade"></label>
+  <label>Data: <input type="date" id="data"></label>
+  <label>Validade do Orçamento (dias): <input type="number" id="validade" value="10" min="1"></label>
+  <label>Condição de Pagamento: <input type="text" id="pagamento" value="À vista ou em até 10x no cartão"></label>
+  <label>Observações: <textarea id="obs">Este orçamento inclui fornecimento e instalação de todos os itens descritos acima.</textarea></label>
+
+  <table id="tabela">
+    <thead>
+      <tr>
+        <th>Descrição</th>
+        <th>Qtd</th>
+        <th>Valor Unitário (R$)</th>
+        <th>Total (R$)</th>
+        <th>Ações</th>
+      </tr>
+    </thead>
+    <tbody id="corpo-tabela"></tbody>
+  </table>
+
+  <button onclick="adicionarItem()">+ Adicionar Item</button>
+  <h3>Total Geral: R$ <span id="totalGeral">0,00</span></h3>
+  <button onclick="gerarPDF()">📄 Gerar PDF</button>
+
+  <script>
+    let tabela = document.getElementById("corpo-tabela");
+
+    function adicionarItem() {
+      let linha = document.createElement("tr");
+
+      linha.innerHTML = `
+        <td><input type="text" class="desc" placeholder="Descrição"></td>
+        <td><input type="number" class="qtd" value="1" min="0" oninput="calcular()"></td>
+        <td><input type="number" class="unitario" value="0" min="0" oninput="calcular()"></td>
+        <td class="total">0,00</td>
+        <td><button onclick="removerItem(this)">❌</button></td>
+      `;
+
+      tabela.appendChild(linha);
+      calcular();
+    }
+
+    function removerItem(botao) {
+      botao.parentElement.parentElement.remove();
+      calcular();
+    }
+
+    function calcular() {
+      let totalGeral = 0;
+      document.querySelectorAll("#corpo-tabela tr").forEach(linha => {
+        let qtd = parseFloat(linha.querySelector(".qtd").value || 0);
+        let unit = parseFloat(linha.querySelector(".unitario").value || 0);
+        let total = qtd * unit;
+        linha.querySelector(".total").innerText = total.toFixed(2).replace('.', ',');
+        totalGeral += total;
+      });
+      document.getElementById("totalGeral").innerText = totalGeral.toFixed(2).replace('.', ',');
+    }
+
+    async function gerarPDF() {
+      const { jsPDF } = window.jspdf;
+      const doc = new jsPDF();
+
+      const cliente = document.getElementById("cliente").value;
+      const cidade = document.getElementById("cidade").value;
+      const data = document.getElementById("data").value;
+      const validade = document.getElementById("validade").value;
+      const pagamento = document.getElementById("pagamento").value;
+      const obs = document.getElementById("obs").value;
+      const totalGeral = document.getElementById("totalGeral").innerText;
+
+      // Cabeçalho
+      doc.setFontSize(12);
+      doc.text("EL SOL ELETRICIDADE SOLAR", 10, 10);
+      doc.setFontSize(9);
+      doc.text("RUA 3 , 293 , GALERIA DANTE ALIGHIERI, CENTRO - ITIRAPINA - SP", 10, 16);
+      doc.text("CNPJ: 27.321.667/0001-42", 10, 22);
+      doc.text("Telefone: (19) 99652-7854 | (16) 99706-6388", 10, 28);
+      doc.text("Email: vinicius@elsolsolar.com.br", 10, 34);
+
+      doc.setFontSize(10);
+      doc.text(`ORÇAMENTO PARA: ${cliente}`, 10, 44);
+      doc.text(`CIDADE: ${cidade} | DATA: ${data}`, 10, 50);
+      doc.setFontSize(11);
+      doc.text("PROJETO E INSTALAÇÃO DE SISTEMA DE SEGURANÇA ELETRÔNICA", 10, 58);
+
+      // Tabela
+      let dataBody = [];
+      document.querySelectorAll("#corpo-tabela tr").forEach((linha, i) => {
+        const desc = linha.querySelector(".desc").value;
+        const qtd = linha.querySelector(".qtd").value;
+        const unit = parseFloat(linha.querySelector(".unitario").value || 0).toFixed(2).replace('.', ',');
+        const total = linha.querySelector(".total").innerText;
+        dataBody.push([
+          (i + 1).toString(),
+          desc,
+          qtd,
+          `R$ ${unit}`,
+          `R$ ${total}`
+        ]);
+      });
+
+      doc.autoTable({
+        head: [['Item', 'Descrição', 'Qtd', 'Valor Unitário', 'Investimento Total']],
+        body: dataBody,
+        startY: 65,
+        theme: 'grid',
+        styles: { fontSize: 9 },
+        headStyles: { fillColor: [240, 240, 240] },
+      });
+
+      const finalY = doc.lastAutoTable.finalY || 75;
+
+      doc.setFontSize(11);
+      doc.text(`TOTAL GERAL: R$ ${totalGeral}`, 10, finalY + 10);
+      doc.text(`Validade do orçamento: ${validade} dias`, 10, finalY + 20);
+      doc.text(`Forma de pagamento: ${pagamento}`, 10, finalY + 30);
+      doc.text("Observações:", 10, finalY + 40);
+
+      // Quebra observações longas em múltiplas linhas
+      const obsLines = doc.splitTextToSize(obs, 180);
+      doc.text(obsLines, 10, finalY + 46);
+
+      doc.text("Ass.: ___________________________", 10, finalY + 70);
+
+      doc.save(`orcamento_${cliente}.pdf`);
+    }
+
+    adicionarItem();
+  </script>
+</body>
+</html>
